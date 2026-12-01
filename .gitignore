@@ -1,0 +1,11 @@
+# Secrets live in the deployment environment, never in git.
+.env
+.env.*
+!.env.example
+*.log
+*.session
+*.session-journal
+__pycache__/
+.deps/
+node_modules/
+.DS_Store

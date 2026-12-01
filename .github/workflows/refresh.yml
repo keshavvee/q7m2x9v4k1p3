@@ -1,0 +1,51 @@
+name: refresh
+
+# Keeps tunnel.json equal to whatever the player is currently publishing.
+# The source is the public static bundle, so this workflow needs no secrets.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: true
+
+jobs:
+  tunnel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull the live tunnel
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp)
+          code=$(curl -sS -m 20 -o "$tmp" -w '%{http_code}' \
+            https://app9057117757.tgcloud.ai/tunnel.json || true)
+          [ "$code" = "200" ] || { echo "source answered $code"; exit 0; }
+          python3 - "$tmp" <<'PY'
+          import json, sys
+          try:
+              data = json.load(open(sys.argv[1]))
+          except Exception:
+              raise SystemExit(0)
+          url = data.get("url") or ""
+          if not url.startswith("https://"):
+              raise SystemExit(0)
+          open("tunnel.json", "w").write(json.dumps({"url": url, "at": int(__import__("time").time())}))
+          PY
+      - name: Commit when it moved
+        run: |
+          if git diff --quiet -- tunnel.json; then
+            echo "unchanged"
+            exit 0
+          fi
+          git config user.name "refresh"
+          git config user.email "refresh@users.noreply.github.com"
+          git add tunnel.json
+          git commit -m "tunnel"
+          git push
