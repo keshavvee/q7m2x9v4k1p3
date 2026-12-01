@@ -345,12 +345,22 @@ function callEndpoint(name,payload){
 async function tunnelAlive(url){
  try{const r=await fetch(url+'/api/me',{signal:AbortSignal.timeout(6000)});return r.status<500}catch(e){return false}
 }
+/* tunnel.json is looked up relative to the document, never from the origin
+   root: GitHub Pages serves project sites under /<repo>/, so a leading slash
+   resolved to the account root and always 404'd. The remote copy is a second
+   source so a stale or missing local file cannot blank the app. */
+const TUNNEL_SOURCES=['tunnel.json','https://app9057117757.tgcloud.ai/tunnel.json'];
 async function discoverTunnel(){
  const seen=new Set();
  const candidates=[];
  const add=v=>{if(typeof v==='string'&&v.indexOf('https://')===0){const u=v.replace(/\/+$/,'');if(!seen.has(u)){seen.add(u);candidates.push(u)}}};
  try{add(new URLSearchParams(location.search).get('api'))}catch(e){}
- try{const r=await fetch('/tunnel.json',{cache:'no-store'});if(r.ok){const j=await r.json();add(j.url||j.tunnel)}}catch(e){}
+ for(const src of TUNNEL_SOURCES){
+  try{
+   const r=await fetch(new URL(src,src.indexOf('http')===0?src:document.baseURI).href,{cache:'no-store'});
+   if(r.ok){const j=await r.json();add(j.url||j.tunnel);if(j.url||j.tunnel)break}
+  }catch(e){}
+ }
  try{add(localStorage.getItem('playx.api'))}catch(e){}
  try{const c=JSON.parse(localStorage.getItem(CACHE_KEY)||'null');if(c&&c.api)add(c.api)}catch(e){}
  for(const url of candidates){
